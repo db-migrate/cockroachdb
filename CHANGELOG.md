@@ -1,3 +1,12 @@
+# [5.10.0](https://github.com/db-migrate/cockroachdb/compare/v5.9.0...v5.10.0) (2026-11-12)
+
+
+### Features
+
+* partial indexes, addIndex with { where } ([3c148fe](https://github.com/db-migrate/cockroachdb/commit/3c148fe3ba354e31d1007ad54d1eb52b474e8e5b))
+
+
+
 # [5.9.0](https://github.com/db-migrate/cockroachdb/compare/v5.8.2...v5.9.0) (2026-10-09)
 
 
