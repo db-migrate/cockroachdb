@@ -1,3 +1,12 @@
+# [5.11.0](https://github.com/db-migrate/cockroachdb/compare/v5.10.0...v5.11.0) (2026-11-12)
+
+
+### Features
+
+* covering indexes, addIndex with { storing } ([c6592f2](https://github.com/db-migrate/cockroachdb/commit/c6592f268d1884d7e5cfd1c4ee3140e7b093eae2))
+
+
+
 # [5.10.0](https://github.com/db-migrate/cockroachdb/compare/v5.9.0...v5.10.0) (2026-11-12)
 
 
