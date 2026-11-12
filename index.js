@@ -510,6 +510,7 @@ var CockroachDriver = Base.extend({
     let unique = options === true;
     let inverted = '';
     let where = '';
+    let storing = '';
 
     if (typeof options === 'function') {
       callback = options;
@@ -518,6 +519,10 @@ var CockroachDriver = Base.extend({
       if (options.inverted) inverted = 'INVERTED';
       // a partial index: the predicate is SQL, written by the migration
       if (options.where) where = ` WHERE ${options.where}`;
+      // a covering index: columns kept in the index, read without the table
+      if (options.storing) {
+        storing = ` STORING (${this.quoteDDLArr([].concat(options.storing)).join(', ')})`;
+      }
     }
 
     if (!Array.isArray(columns)) {
@@ -538,12 +543,13 @@ var CockroachDriver = Base.extend({
       .join(', ');
 
     var sql = util.format(
-      'CREATE %s %s INDEX "%s" ON "%s" (%s)%s',
+      'CREATE %s %s INDEX "%s" ON "%s" (%s)%s%s',
       unique ? 'UNIQUE' : '',
       inverted,
       indexName,
       tableName,
       columnString,
+      storing,
       where
     );
 
