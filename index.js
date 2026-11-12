@@ -509,12 +509,15 @@ var CockroachDriver = Base.extend({
   addIndex: function (tableName, indexName, columns, options, callback) {
     let unique = options === true;
     let inverted = '';
+    let where = '';
 
     if (typeof options === 'function') {
       callback = options;
-    } else if (typeof options === 'object') {
+    } else if (options && typeof options === 'object') {
       if (options.unique) unique = options.unique;
       if (options.inverted) inverted = 'INVERTED';
+      // a partial index: the predicate is SQL, written by the migration
+      if (options.where) where = ` WHERE ${options.where}`;
     }
 
     if (!Array.isArray(columns)) {
@@ -535,12 +538,13 @@ var CockroachDriver = Base.extend({
       .join(', ');
 
     var sql = util.format(
-      'CREATE %s %s INDEX "%s" ON "%s" (%s)',
+      'CREATE %s %s INDEX "%s" ON "%s" (%s)%s',
       unique ? 'UNIQUE' : '',
       inverted,
       indexName,
       tableName,
-      columnString
+      columnString,
+      where
     );
 
     return this.runSql(sql).nodeify(callback);
