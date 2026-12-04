@@ -104,8 +104,8 @@ var CockroachDriver = Base.extend({
     let interleave;
     const parts = [];
 
-    if (options.expire && options.columns && typeof (options.expire) === 'string') {
-      parts.push(util.format('ttl_expiration_expression = \'%s\'', self.escapeDDL(options.expire)));
+    if (options.expire && options.columns) {
+      parts.push(util.format('ttl_expiration_expression = %s', self._ttlExpression(options.expire)));
     }
 
     if (options.expireAfter && options.columns && typeof (options.expireAfter) === 'string') {
@@ -612,6 +612,76 @@ var CockroachDriver = Base.extend({
     ).nodeify(callback);
   },
 
+  // the row TTL options of a table, by their createTable names
+  _tableOptions: {
+    expire: 'ttl_expiration_expression',
+    expireAfter: 'ttl_expire_after',
+    ttlJobCron: 'ttl_job_cron'
+  },
+
+  // a column name, or { raw: 'an SQL expression' }
+  _ttlExpression: function (expire) {
+    const sql =
+      expire && typeof expire === 'object' ? expire.raw : this.escapeDDL(expire);
+
+    return this.escapeString(sql);
+  },
+
+  _tableOptionValue: function (key, value) {
+    return key === 'expire' ? this._ttlExpression(value) : this.escapeString(value);
+  },
+
+  /**
+   * Set or reset table options of an existing table, the ones createTable
+   * takes: expire, expireAfter, ttlJobCron. null resets an option; with
+   * nothing left that expires rows, the row TTL is turned off as a whole.
+   */
+  setTableOptions: function (tableName, options, callback) {
+    const keys = Object.keys(options || {});
+    const unknown = keys.filter(k => !this._tableOptions[k]);
+
+    if (unknown.length) {
+      return Promise.reject(
+        new Error(`setTableOptions: unknown table options ${unknown.join(', ')}`)
+      ).nodeify(callback);
+    }
+
+    const set = keys.filter(k => options[k] !== null && options[k] !== undefined);
+    const reset = keys.filter(k => options[k] === null);
+    const table = this.escapeDDL(tableName);
+    const sql = [];
+
+    if (!set.length && (reset.includes('expire') || reset.includes('expireAfter'))) {
+      sql.push(util.format('ALTER TABLE %s RESET (ttl)', table));
+    } else {
+      if (set.length) {
+        sql.push(
+          util.format(
+            'ALTER TABLE %s SET (%s)',
+            table,
+            set
+              .map(k => `${this._tableOptions[k]} = ${this._tableOptionValue(k, options[k])}`)
+              .join(', ')
+          )
+        );
+      }
+
+      if (reset.length) {
+        sql.push(
+          util.format(
+            'ALTER TABLE %s RESET (%s)',
+            table,
+            reset.map(k => this._tableOptions[k]).join(', ')
+          )
+        );
+      }
+    }
+
+    return sql
+      .reduce((p, q) => p.then(() => this.runSql(q)), Promise.resolve())
+      .nodeify(callback);
+  },
+
   createMigrationsTable: function (callback) {
     var options = {
       columns: {
@@ -647,6 +717,42 @@ var CockroachDriver = Base.extend({
   },
 
   learnable: {
+    setTableOptions: function (t, o) {
+      if (!this.schema[t]) {
+        throw new Error(
+          `The table "${t}" is unknown to the schema, its options can not be set.`
+        );
+      }
+
+      // a table created with { columns, expire, ... } keeps them beside
+      // its columns, the ones set later are kept apart from the columns
+      let extra = this.extra.o;
+      if (!extra) {
+        extra = this.extra.o = {};
+      }
+
+      const current = Object.assign(
+        {},
+        this.schema[t].columns ? this.schema[t] : {},
+        extra[t]
+      );
+      const previous = {};
+
+      for (const k of Object.keys(o)) {
+        previous[k] = current[k] === undefined ? null : current[k];
+      }
+
+      extra[t] = Object.assign({}, extra[t], JSON.parse(JSON.stringify(o)));
+      for (const k of Object.keys(extra[t])) {
+        if (extra[t][k] === null) delete extra[t][k];
+      }
+      if (!Object.keys(extra[t]).length) delete extra[t];
+
+      this.modC.push({ t: 0, a: 'setTableOptions', c: [t, previous] });
+
+      return Promise.resolve();
+    },
+
     changePrimaryKey: function (t, n) {
       if (this.schema[t]) {
         const _n = Object.keys(this.schema[t]).reduce((o, x) => {
@@ -786,6 +892,10 @@ var CockroachDriver = Base.extend({
   },
 
   statechanger: {
+    setTableOptions: function () {
+      return this._default();
+    },
+
     changePrimaryKey: function () {
       return this._default();
     },
@@ -827,6 +937,7 @@ exports.connect = function (config, intern, callback) {
   var db = config.db || new pg.Client(config);
 
   intern.interfaces.MigratorInterface.changePrimaryKey = dummy;
+  intern.interfaces.MigratorInterface.setTableOptions = dummy;
   intern.interfaces.MigratorInterface.dropEnum = dummy;
   intern.interfaces.MigratorInterface.createEnum = dummy;
   intern.interfaces.MigratorInterface.addEnumType = dummy;
