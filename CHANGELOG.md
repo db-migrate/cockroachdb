@@ -1,3 +1,12 @@
+# [5.12.0](https://github.com/db-migrate/cockroachdb/compare/v5.11.0...v5.12.0) (2026-12-04)
+
+
+### Features
+
+* setTableOptions, row TTL on an existing table ([a1567ca](https://github.com/db-migrate/cockroachdb/commit/a1567cad3595f95c8f2083dc51a25249cb45dab0))
+
+
+
 # [5.11.0](https://github.com/db-migrate/cockroachdb/compare/v5.10.0...v5.11.0) (2026-11-12)
 
 
