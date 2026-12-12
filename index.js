@@ -403,10 +403,10 @@ var CockroachDriver = Base.extend({
 
     // this must keep first as it wilkl replace against mapDataType
     if (type.toLowerCase() === 'computed') {
+      // stored: kept in the row, VIRTUAL otherwise: CockroachDB refuses a
+      // computed column that says neither
       type = `${this.mapDataType(spec.computedType)} AS (${spec.function})`;
-      if (spec.stored) {
-        type += ' STORED';
-      }
+      type += spec.stored ? ' STORED' : ' VIRTUAL';
       constraint.push(type);
     }
 
@@ -531,10 +531,11 @@ var CockroachDriver = Base.extend({
     var columnString = columns
       .map(column => {
         if (typeof column === 'object') {
+          // the operator class before the order, where SQL has it
           return (
             this.escapeDDL(column.name) +
+            (column.opclass ? ` ${column.opclass}` : '') +
             (column.DESC === true ? ' DESC' : column.DESC === false ? ' ASC' : '')
-            + (column.opclass ? ` ${column.opclass}` : '')
           );
         } else {
           return this.escapeDDL(column);
